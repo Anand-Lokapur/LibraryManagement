@@ -55,6 +55,295 @@ src/
 
 ---
 
+## Class Diagram
+
+```mermaid
+classDiagram
+
+    %% ── Entities ──────────────────────────────────────────────────────────────
+
+    class Book {
+        -String isbn
+        -String title
+        -String author
+        -int publicationYear
+        -String genre
+        -BookStatus status
+        -String branchId
+        -int borrowCount
+        +getIsbn() String
+        +getStatus() BookStatus
+        +setStatus(BookStatus)
+        +incrementBorrowCount()
+    }
+
+    class BookStatus {
+        <<enumeration>>
+        AVAILABLE
+        BORROWED
+        RESERVED
+    }
+
+    class Patron {
+        -String patronId
+        -String name
+        -String email
+        -String phone
+        -List~String~ borrowingHistory
+        -List~String~ currentBorrows
+        +addCurrentBorrow(String)
+        +removeCurrentBorrow(String)
+        +getBorrowingHistory() List~String~
+    }
+
+    class LendingRecord {
+        -String recordId
+        -String isbn
+        -String patronId
+        -LocalDate checkoutDate
+        -LocalDate returnDate
+        -String branchId
+        +markReturned()
+        +isReturned() boolean
+    }
+
+    class Reservation {
+        -String reservationId
+        -String isbn
+        -String patronId
+        -LocalDate reservationDate
+        -ReservationStatus status
+        +setStatus(ReservationStatus)
+    }
+
+    class ReservationStatus {
+        <<enumeration>>
+        PENDING
+        FULFILLED
+        CANCELLED
+    }
+
+    class Branch {
+        -String branchId
+        -String name
+        -String address
+    }
+
+    Book --> BookStatus : has status
+    Reservation --> ReservationStatus : has status
+    LendingRecord ..> Book : references isbn
+    LendingRecord ..> Patron : references patronId
+    Reservation ..> Book : references isbn
+    Reservation ..> Patron : references patronId
+    Book ..> Branch : assigned to branchId
+
+    %% ── Repositories ──────────────────────────────────────────────────────────
+
+    class BookRepository {
+        <<interface>>
+        +save(Book)
+        +delete(String)
+        +findByIsbn(String) Optional~Book~
+        +findByTitle(String) List~Book~
+        +findByAuthor(String) List~Book~
+        +findByBranch(String) List~Book~
+        +findAll() List~Book~
+    }
+
+    class PatronRepository {
+        <<interface>>
+        +save(Patron)
+        +delete(String)
+        +findById(String) Optional~Patron~
+        +findAll() List~Patron~
+    }
+
+    class LendingRepository {
+        <<interface>>
+        +save(LendingRecord)
+        +findActiveByIsbn(String) Optional~LendingRecord~
+        +findByPatron(String) List~LendingRecord~
+        +findAll() List~LendingRecord~
+    }
+
+    class ReservationRepository {
+        <<interface>>
+        +save(Reservation)
+        +findNextPendingByIsbn(String) Optional~Reservation~
+        +findByPatron(String) List~Reservation~
+        +findAll() List~Reservation~
+    }
+
+    class BranchRepository {
+        <<interface>>
+        +save(Branch)
+        +findById(String) Optional~Branch~
+        +findAll() List~Branch~
+    }
+
+    class InMemoryBookRepository {
+        -Map~String,Book~ store
+    }
+    class InMemoryPatronRepository {
+        -Map~String,Patron~ store
+    }
+    class InMemoryLendingRepository {
+        -Map~String,LendingRecord~ store
+    }
+    class InMemoryReservationRepository {
+        -Map~String,Reservation~ store
+    }
+    class InMemoryBranchRepository {
+        -Map~String,Branch~ store
+    }
+
+    BookRepository <|.. InMemoryBookRepository : implements
+    PatronRepository <|.. InMemoryPatronRepository : implements
+    LendingRepository <|.. InMemoryLendingRepository : implements
+    ReservationRepository <|.. InMemoryReservationRepository : implements
+    BranchRepository <|.. InMemoryBranchRepository : implements
+
+    %% ── Services ──────────────────────────────────────────────────────────────
+
+    class BookService {
+        -BookRepository bookRepository
+        +addBook(Book)
+        +removeBook(String)
+        +updateBook(String, ...)
+        +searchByIsbn(String) Optional~Book~
+        +searchByTitle(String) List~Book~
+        +searchByAuthor(String) List~Book~
+        +countAvailable() long
+        +countBorrowed() long
+    }
+
+    class PatronService {
+        -PatronRepository patronRepository
+        -LendingRepository lendingRepository
+        +addPatron(Patron)
+        +updatePatron(String, ...)
+        +removePatron(String)
+        +getBorrowingHistory(String) List~LendingRecord~
+    }
+
+    class LendingService {
+        -BookRepository bookRepository
+        -PatronRepository patronRepository
+        -LendingRepository lendingRepository
+        -ReservationRepository reservationRepository
+        -List~LibraryEventObserver~ observers
+        +checkoutBook(String, String) LendingRecord
+        +returnBook(String, String) LendingRecord
+        +addObserver(LibraryEventObserver)
+        +removeObserver(LibraryEventObserver)
+    }
+
+    class BranchService {
+        -BranchRepository branchRepository
+        -BookRepository bookRepository
+        +addBranch(Branch)
+        +assignBookToBranch(String, String)
+        +transferBook(String, String, String)
+        +getBooksAtBranch(String) List~Book~
+    }
+
+    class ReservationService {
+        -ReservationRepository reservationRepository
+        -BookRepository bookRepository
+        -PatronRepository patronRepository
+        +reserveBook(String, String) Reservation
+        +cancelReservation(String)
+        +getReservationsForPatron(String) List~Reservation~
+    }
+
+    class RecommendationService {
+        -BookRepository bookRepository
+        -PatronRepository patronRepository
+        -RecommendationStrategy strategy
+        +setStrategy(RecommendationStrategy)
+        +recommend(String, int) List~Book~
+    }
+
+    BookService --> BookRepository : depends on
+    PatronService --> PatronRepository : depends on
+    PatronService --> LendingRepository : depends on
+    LendingService --> BookRepository : depends on
+    LendingService --> PatronRepository : depends on
+    LendingService --> LendingRepository : depends on
+    LendingService --> ReservationRepository : depends on
+    BranchService --> BranchRepository : depends on
+    BranchService --> BookRepository : depends on
+    ReservationService --> ReservationRepository : depends on
+    ReservationService --> BookRepository : depends on
+    ReservationService --> PatronRepository : depends on
+    RecommendationService --> BookRepository : depends on
+    RecommendationService --> PatronRepository : depends on
+
+    %% ── Observer Pattern ──────────────────────────────────────────────────────
+
+    class LibraryEventObserver {
+        <<interface>>
+        +onBookAvailable(Book, Patron)
+        +onBookCheckedOut(Book, Patron)
+        +onBookReturned(Book, Patron)
+    }
+
+    class LogNotificationObserver {
+        +onBookAvailable(Book, Patron)
+        +onBookCheckedOut(Book, Patron)
+        +onBookReturned(Book, Patron)
+    }
+
+    class EmailNotificationObserver {
+        +onBookAvailable(Book, Patron)
+        +onBookCheckedOut(Book, Patron)
+        +onBookReturned(Book, Patron)
+    }
+
+    LibraryEventObserver <|.. LogNotificationObserver : implements
+    LibraryEventObserver <|.. EmailNotificationObserver : implements
+    LendingService --> LibraryEventObserver : notifies
+
+    %% ── Factory Pattern ───────────────────────────────────────────────────────
+
+    class BookFactory {
+        <<utility>>
+        +create(String, String, String, int, String) Book$
+        +createWithAutoIsbn(String, String, int, String) Book$
+    }
+
+    class PatronFactory {
+        <<utility>>
+        +create(String, String, String) Patron$
+        +createWithId(String, String, String, String) Patron$
+    }
+
+    BookFactory ..> Book : creates
+    PatronFactory ..> Patron : creates
+
+    %% ── Strategy Pattern ──────────────────────────────────────────────────────
+
+    class RecommendationStrategy {
+        <<interface>>
+        +recommend(Patron, List~Book~, int) List~Book~
+    }
+
+    class BorrowingHistoryStrategy {
+        -Map~String,Book~ isbnIndex
+        +recommend(Patron, List~Book~, int) List~Book~
+    }
+
+    class PopularityStrategy {
+        +recommend(Patron, List~Book~, int) List~Book~
+    }
+
+    RecommendationStrategy <|.. BorrowingHistoryStrategy : implements
+    RecommendationStrategy <|.. PopularityStrategy : implements
+    RecommendationService --> RecommendationStrategy : delegates to
+```
+
+---
+
 ## Features Implemented
 
 ### Core
@@ -90,8 +379,8 @@ lendingService.addObserver(new EmailNotificationObserver());
 `BookFactory` and `PatronFactory` centralise object creation, validation, and default-value assignment, keeping constructors off the caller side.
 
 ```java
-Book b = BookFactory.create("978-...", "1984", "George Orwell", 1949, "Dystopia");
-Patron p = PatronFactory.createWithId("P001", "Alice", "alice@email.com", "555-0101");
+Book b = BookFactory.create("978-0-13-468599-1", "Clean Code", "Robert C. Martin", 2008, "Software Engineering");
+Patron p = PatronFactory.createWithId("P001", "Anand", "anand@email.com", "555-0101");
 ```
 
 ### 3. Strategy Pattern
